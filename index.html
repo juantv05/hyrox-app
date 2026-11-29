@@ -125,6 +125,9 @@ textarea{min-height:60px;resize:vertical}
 @keyframes bob{50%{transform:translateY(4px)}}
 .cover.vacia > img{display:none}
 .cover > img.px{image-rendering:pixelated;image-rendering:crisp-edges}
+.cover > model-viewer.m3d{position:absolute;left:0;right:0;bottom:22px;top:22%;width:100%;height:auto;background:transparent;--poster-color:transparent;--progress-bar-color:#a9b98c;z-index:1}
+.cover > model-viewer:not(:defined){display:none}
+.cover > model-viewer:defined ~ img.fb{display:none}
 .mus{display:grid;grid-template-columns:110px 1fr 46px;gap:8px;align-items:center;font-size:13.5px;padding:3px 0}
 .mus .bar{height:10px}.mus .bar i{background:linear-gradient(90deg,var(--olive),var(--accent))}
 .mus span:last-child{font-family:var(--mono);font-size:12px;color:var(--muted);text-align:right}
@@ -784,11 +787,12 @@ function pesoActual(){
   return pf ? {kg:pf.kg, fecha:pf.fecha} : null;
 }
 function pintaPerfil(){
+  cargaMV();
   const v = document.getElementById("v-perfil");
   if (!perfil){ v.innerHTML = `<div class="empty">Pulsa ⟳ para descargar tu perfil.</div>`; return; }
   const a = perfil.atleta, peso = pesoActual(), vo2p = a.vo2max && a.vo2max[a.vo2max.length-1], vo2g = ultimoG("vo2max"), vo2 = vo2g && (!vo2p || vo2g.f >= (vo2p.fecha || "")) ? {v:num(vo2g.v)} : vo2p;
   v.innerHTML = `
-    <div class="cover" id="cover"><img class="px" src="img/figura-pixel.png" alt="" onerror="this.parentNode.classList.add('vacia')"><div class="cn">${esc(a.nombre)}<small>Hyrox Open · sub 1 h</small></div><div class="down">Desliza ↓</div></div>
+    <div class="cover" id="cover"><model-viewer class="m3d" src="img/figura-3d.glb" alt="Figura 3D" auto-rotate auto-rotate-delay="0" rotation-per-second="18deg" camera-controls touch-action="pan-y" interaction-prompt="none" disable-pan environment-image="neutral" exposure="1.05" shadow-intensity="1" shadow-softness="0.8" camera-orbit="0deg 82deg auto" field-of-view="26deg"></model-viewer><img class="px fb" src="img/figura-pixel.png" alt="" onerror="this.parentNode.classList.add('vacia')"><div class="cn">${esc(a.nombre)}<small>Hyrox Open · sub 1 h</small></div><div class="down">Desliza ↓</div></div>
     <div class="pinfo"><div class="kv"><div><span>Peso</span> <b>${peso ? num(peso.kg) : "—"}</b> kg</div><div><span>Altura</span> <b>${a.altura_cm}</b> cm</div><div><span>VO2máx</span> <b>${vo2 ? vo2.v : "—"}</b></div></div>
     ${a.peso.length > 1 ? `<div class="card"><div class="mm">Peso</div>${lineChart(a.peso.map(p => ({x:p.fecha, y:p.kg})), {})}</div>` : `<div class="nt">Peso del ${fCorta(peso.fecha)}. La gráfica aparecerá con más pesajes.</div>`}
     <h3 class="st">Carga de la semana</h3><div class="card">${cargaHTML()}</div>
@@ -803,6 +807,8 @@ function pintaPerfil(){
     <h3 class="st">Comentario del entrenador</h3>
     <div class="card md"><div class="mm">${fCorta(perfil.comentario.fecha)}</div>${md(perfil.comentario.texto)}</div></div>`;
 }
+// visor 3D (model-viewer local, se carga solo al abrir Perfil)
+function cargaMV(){ if (window._mv) return; window._mv = 1; try { const sc = document.createElement("script"); sc.type = "module"; sc.src = "lib/model-viewer.min.js"; document.head.appendChild(sc); } catch(e){} }
 // la portada se desvanece al deslizar
 window.addEventListener("scroll", () => {
   if (vista !== "perfil" && vista !== "temporada") return; const c = document.getElementById("v-" + vista).querySelector(".cover"); if (!c) return;
