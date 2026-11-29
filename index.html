@@ -25,7 +25,7 @@
   --t-agm:#a3a9b3; --t-fuerza:#e09a5f; --t-carrera:#6cc0dd; --t-aerobico:#6fcf93; --t-hyrox:#f2c200; --t-rec:#b8a7e0; --t-desc:#8b938d; --t-man:#a9b98c; color-scheme:dark}}
 *{box-sizing:border-box}
 html{scroll-padding-top:64px;overflow-x:clip;-webkit-text-size-adjust:100%;touch-action:pan-x pan-y}
-html,body{width:100%;max-width:100vw;overscroll-behavior-x:none}
+html,body{width:100%;max-width:100vw;overscroll-behavior-x:none;overscroll-behavior-y:none}
 body{overflow-x:clip}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45;padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom) + 24px)}
 header{position:sticky;top:0;z-index:7;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--ink);border-bottom:1px solid var(--line);padding:8px max(14px,env(safe-area-inset-left));padding-top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
@@ -125,8 +125,14 @@ textarea{min-height:60px;resize:vertical}
 @keyframes bob{50%{transform:translateY(4px)}}
 .cover.vacia > img{display:none}
 .cover > img.px{image-rendering:pixelated;image-rendering:crisp-edges}
-.cover > model-viewer.m3d{position:absolute;left:0;right:0;bottom:22px;top:22%;width:100%;height:auto;background:transparent;--poster-color:transparent;--progress-bar-color:#a9b98c;z-index:1}
+.cover > model-viewer.m3d{position:absolute;left:0;right:0;bottom:64px;top:20%;width:100%;height:auto;background:transparent;--poster-color:transparent;--progress-bar-color:#a9b98c;z-index:1}
 .cover > model-viewer:not(:defined){display:none}
+.cover .down{z-index:3;height:56px;display:flex;align-items:center;justify-content:center;bottom:0;background:linear-gradient(rgba(20,23,20,0),#141714 55%)}
+.mleg{position:absolute;left:14px;bottom:66px;z-index:3;font-family:var(--mono);font-size:10px;color:#a9b98c;display:flex;align-items:center;gap:5px;pointer-events:none}
+.mleg i{width:28px;height:7px;border-radius:4px;background:linear-gradient(90deg,#627234,#8c963c)}
+.mleg i.b{background:linear-gradient(90deg,#f2c200,#f0781e,#d7281e)}
+.mtip{position:absolute;left:12px;right:12px;bottom:84px;z-index:4;background:rgba(20,23,20,.92);border:1px solid #3a4430;border-radius:10px;padding:8px 10px;font-size:13px;color:#e9ece6;opacity:0;transform:translateY(6px);transition:.2s;pointer-events:none}
+.mtip.on{opacity:1;transform:none}
 .cover > model-viewer:defined ~ img.fb{display:none}
 .mus{display:grid;grid-template-columns:110px 1fr 46px;gap:8px;align-items:center;font-size:13.5px;padding:3px 0}
 .mus .bar{height:10px}.mus .bar i{background:linear-gradient(90deg,var(--olive),var(--accent))}
@@ -772,6 +778,103 @@ function cargaSemana(){
   return out;
 }
 
+/* ================= carga muscular en la figura 3D =================
+   Suma "series equivalentes" de los últimos 7 días (app + AGM + Garmin + cargas extra del plan)
+   y las atenúa con el tiempo (vida media 36 h): un músculo entrenado hace 2 días sale ya más apagado. */
+const M_RUN = {cuadriceps:.6, gluteo:.4, isquios:.4, gemelo:.8, soleo:.8, tibial:.3, peroneos:.3};
+const M_ROW = {dorsal:.8, cuadriceps:.6, gluteo:.5, isquios:.4, biceps:.3, lumbar:.3, antebrazo:.3};
+const M_BICI = {cuadriceps:1, gluteo:.5, gemelo:.3};
+const M_ANDAR = {cuadriceps:.5, gluteo:.5, gemelo:.6, soleo:.6};
+const M_NADO = {dorsal:.8, deltoides:.8, triceps:.4, pectoral:.4};
+const VIDA_MEDIA_H = 36;
+function cargaMuscular(){
+  const ahora = new Date(), hoy = hoyISO(), desde = addD(hoy, -6), c = {}, ej = {};
+  const suma = (mapa, series, f, hora, nombre) => {
+    const t = new Date(f + "T" + String(hora).padStart(2, "0") + ":00:00"), h = Math.max(0, (ahora - t) / 36e5);
+    if (t > ahora) return;
+    const w = Math.pow(.5, h / VIDA_MEDIA_H);
+    Object.entries(mapa).forEach(([mu, k]) => { c[mu] = (c[mu] || 0) + series * k * w; if (series * k * w > .05) (ej[mu] = ej[mu] || new Set()).add(nombre); });
+  };
+  // 1) sesiones registradas en la app
+  sesionesTerminadas().filter(x => x.f >= desde && x.f <= hoy).forEach(({f, s}) => {
+    const p = plan[f], ps = p && p.sesiones.find(z => z.titulo === s.titulo), hora = ps && /tarde/i.test(ps.momento || "") ? 18 : 11;
+    ejHechos(s).forEach(x => {
+      const nm = norm(x.nombre), m = MAPA.find(([k]) => nm.includes(k)); if (!m) return;
+      const hechas = x.series ? x.series.filter(o => o.hecha) : (x.hecha ? [{}] : []);
+      const series = hechas.reduce((a, o) => a + (o.rpe ? Math.min(1.1, Math.max(.5, (o.rpe - 4) / 4)) : 1), 0);
+      if (series) suma(m[1], series, f, hora, x.nombre);
+    });
+  });
+  // 2) sesiones de la AGM (de la ficha del día), salvo que las desmarques como hechas
+  const diasAGM = new Set();
+  for (let f = desde; f <= hoy; f = addD(f, 1)){
+    const p = plan[f]; if (!p) continue;
+    const a = p.agm && p.agm.codigo, sa = p.sesiones.find(s => s.tipo === "agm");
+    const d = (regs[f] || hist[f] || {}).dia, marca = d && d.hechas ? d.hechas[sa && sa.id] : undefined;
+    if (a && sa && marca !== false && !(f === hoy && ahora.getHours() < 11 && !marca)){
+      diasAGM.add(f);
+      const txt = norm(p.agm.detalle || ""), nombre = "AGM " + a;
+      MAPA.forEach(([k, m]) => { if (txt.includes(k)) suma(m, 3, f, 10, nombre); });
+      if (/^R|^C/.test(a) || /carrera|km|metros|series de|umbral|vam/.test(txt)) suma(M_RUN, 4, f, 10, nombre);
+      if (/^NAT/.test(a) || /nado|natacion|piscina/.test(txt)) suma(M_NADO, 4, f, 10, nombre);
+    }
+    // 3) cargas extra que apunta el entrenador en el plan (Desafío, marchas…)
+    (p.carga_extra || []).forEach(x => suma(x.musculos, 1, f, x.hora || 12, x.nombre));
+  }
+  // 4) actividades de Garmin (carrera, remo, bici, caminatas) que no sean la propia sesión de la AGM
+  for (let f = desde; f <= hoy; f = addD(f, 1)){
+    const g = garmin[f], p = plan[f]; if (!g || !g.actividades) continue;
+    g.actividades.forEach(x => {
+      const hora = x.inicio ? +x.inicio.slice(11, 13) : 12, dur = x.duracion_min || 0, t = norm(x.tipo || "");
+      if (diasAGM.has(f) && hora >= 9 && hora < 11) return;
+      if (p && p.carga_extra && p.carga_extra.length && hora < 14) return;
+      const u = (mapa, min) => suma(mapa, 3 * Math.min(4, dur / min), f, hora, x.nombre || x.tipo);
+      if (/run|carrera|trail|treadmill/.test(t)) u(M_RUN, 30);
+      else if (/row|remo/.test(t)) u(M_ROW, 20);
+      else if (/cycl|bike|bici/.test(t)) u(M_BICI, 30);
+      else if (/swim|nata/.test(t)) u(M_NADO, 30);
+      else if (/hik|walk|sender|camin|march/.test(t) && dur >= 45) u(M_ANDAR, 45);
+    });
+  }
+  const out = {}; Object.keys(MUSCULOS).forEach(k => out[k] = {v: c[k] || 0, ej: [...(ej[k] || [])]});
+  return out;
+}
+// escala de color: fresco (oliva) → amarillo → naranja → rojo
+const ESCALA = [[0, [98,114,52]], [1.5, [140,150,60]], [4, [242,194,0]], [8, [240,120,30]], [13, [215,40,30]]];
+function colorCarga(v){
+  let i = 0; while (i < ESCALA.length - 2 && v > ESCALA[i+1][0]) i++;
+  const [a, ca] = ESCALA[i], [b, cb] = ESCALA[i+1], t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return ca.map((x, j) => Math.round(x + (cb[j] - x) * t));
+}
+const lin = c => { c /= 255; return c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); };
+function pintaFigura(mv){
+  if (!mv || !mv.model) return;
+  const carga = cargaMuscular(); mv._carga = carga;
+  mv.model.materials.forEach(m => {
+    const k = (m.name || "").replace(/^m_/, ""), col = carga[k] ? colorCarga(carga[k].v) : ESCALA[0][1];
+    try { m.pbrMetallicRoughness.setBaseColorFactor([lin(col[0]), lin(col[1]), lin(col[2]), 1]); } catch(e){}
+  });
+}
+function initFigura(){
+  const mv = document.querySelector("#v-perfil model-viewer.m3d"); if (!mv || mv._ini) return; mv._ini = 1;
+  mv.addEventListener("load", () => pintaFigura(mv));
+  if (mv.loaded) pintaFigura(mv);
+  // toque corto sobre un músculo: qué lo ha cargado
+  let p0 = null;
+  mv.addEventListener("pointerdown", e => p0 = {x: e.clientX, y: e.clientY, t: Date.now()});
+  mv.addEventListener("pointerup", e => {
+    if (!p0 || Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 8 || Date.now() - p0.t > 500) return;
+    const r = mv.getBoundingClientRect(), mat = mv.materialFromPoint(e.clientX - r.left, e.clientY - r.top), tip = document.getElementById("mtip");
+    const k = mat && (mat.name || "").replace(/^m_/, "");
+    if (!tip) return;
+    if (!k || !MUSCULOS[k]){ tip.classList.remove("on"); return; }
+    const c = (mv._carga || {})[k] || {v:0, ej:[]}, v = c.v;
+    const est = v < 1.5 ? "Fresco" : v < 4 ? "Algo de carga" : v < 8 ? "Cargado" : "Muy cargado";
+    tip.innerHTML = `<b>${esc(MUSCULOS[k])}</b> · ${est} <span class="nt">(${num(Math.round(v*10)/10)} series eq.)</span>${c.ej.length ? `<div class="nt">${c.ej.slice(0,4).map(esc).join(" · ")}</div>` : ""}`;
+    tip.classList.add("on"); clearTimeout(tip._t); tip._t = setTimeout(() => tip.classList.remove("on"), 4000);
+  });
+}
+
 /* ================= PERFIL ================= */
 function cargaHTML(){
   const c = cargaSemana(), filas = Object.keys(MUSCULOS).map(k => ({k, ...c[k]})).filter(x => x.series > 0).sort((a, b) => b.series - a.series);
@@ -788,11 +891,12 @@ function pesoActual(){
 }
 function pintaPerfil(){
   cargaMV();
+  setTimeout(initFigura, 0);
   const v = document.getElementById("v-perfil");
   if (!perfil){ v.innerHTML = `<div class="empty">Pulsa ⟳ para descargar tu perfil.</div>`; return; }
   const a = perfil.atleta, peso = pesoActual(), vo2p = a.vo2max && a.vo2max[a.vo2max.length-1], vo2g = ultimoG("vo2max"), vo2 = vo2g && (!vo2p || vo2g.f >= (vo2p.fecha || "")) ? {v:num(vo2g.v)} : vo2p;
   v.innerHTML = `
-    <div class="cover" id="cover"><model-viewer class="m3d" src="img/figura-3d.glb" alt="Figura 3D" auto-rotate auto-rotate-delay="0" rotation-per-second="18deg" camera-controls touch-action="pan-y" interaction-prompt="none" disable-pan environment-image="neutral" exposure="1.05" shadow-intensity="1" shadow-softness="0.8" camera-orbit="0deg 82deg auto" field-of-view="26deg"></model-viewer><img class="px fb" src="img/figura-pixel.png" alt="" onerror="this.parentNode.classList.add('vacia')"><div class="cn">${esc(a.nombre)}<small>Hyrox Open · sub 1 h</small></div><div class="down">Desliza ↓</div></div>
+    <div class="cover" id="cover"><model-viewer class="m3d" src="img/figura-3d.glb" alt="Figura 3D" auto-rotate auto-rotate-delay="0" rotation-per-second="18deg" camera-controls touch-action="none" interaction-prompt="none" disable-pan environment-image="neutral" exposure="1.05" shadow-intensity="1" shadow-softness="0.8" camera-orbit="0deg 82deg auto" field-of-view="26deg"></model-viewer><img class="px fb" src="img/figura-pixel.png" alt="" onerror="this.parentNode.classList.add('vacia')"><div class="cn">${esc(a.nombre)}<small>Hyrox Open · sub 1 h</small></div><div class="mleg"><i></i>Fresco<i class="b"></i>Cargado</div><div id="mtip" class="mtip"></div><div class="down">Desliza aquí ↑ para ver tus datos</div></div>
     <div class="pinfo"><div class="kv"><div><span>Peso</span> <b>${peso ? num(peso.kg) : "—"}</b> kg</div><div><span>Altura</span> <b>${a.altura_cm}</b> cm</div><div><span>VO2máx</span> <b>${vo2 ? vo2.v : "—"}</b></div></div>
     ${a.peso.length > 1 ? `<div class="card"><div class="mm">Peso</div>${lineChart(a.peso.map(p => ({x:p.fecha, y:p.kg})), {})}</div>` : `<div class="nt">Peso del ${fCorta(peso.fecha)}. La gráfica aparecerá con más pesajes.</div>`}
     <h3 class="st">Carga de la semana</h3><div class="card">${cargaHTML()}</div>
