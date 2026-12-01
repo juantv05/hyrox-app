@@ -1,5 +1,5 @@
 // Guarda la app (y las fuentes) para abrirla sin cobertura. Los datos van en el almacenamiento local.
-const C = "hyrox-app-v14";
+const C = "hyrox-app-v15";
 const FILES = ["./", "index.html", "manifest.webmanifest", "sub60-192.png", "sub60-512.png", "sub60-180.png", "lib/model-viewer.min.js", "img/figura-3d.glb", ...["maraton","agm","hyrox"].flatMap(k => [`img/fondo-${k}.webp`, `img/corredor-${k}.webp`]), "img/figura.webp", "img/figura-pixel.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))); self.clients.claim(); });

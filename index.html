@@ -889,6 +889,20 @@ function pesoActual(){
   if (sem && (!pf || sem[0] >= pf.fecha)) return {kg:sem[1].peso, fecha:sem[0]};
   return pf ? {kg:pf.kg, fecha:pf.fecha} : null;
 }
+function composicionHTML(){
+  const L = perfil.composicion || []; if (!L.length) return "";
+  const c = L[L.length-1], q = L.length > 1 ? L[L.length-2] : null;
+  const d = (k, u) => q && typeof q[k] === "number" && typeof c[k] === "number" ? `<small class="nt"> ${c[k]-q[k] >= 0 ? "+" : ""}${num(Math.round((c[k]-q[k])*10)/10)}${u||""}</small>` : "";
+  const kv = (a) => `<div class="kv">${a.map(([t, v, u, k]) => `<div><span>${t}</span> <b>${v != null ? num(u === "kg" ? v.toFixed(1) : v) : "—"}</b>${u ? " " + u : ""}${k ? d(k, u === "%" ? "" : "") : ""}</div>`).join("")}</div>`;
+  const seg = c.segmental ? `<div class="tbl"><table><tr><th>Zona</th><th>Músculo</th><th>Grasa</th></tr>${Object.entries(c.segmental).map(([z, s]) => `<tr><td>${esc(z)}</td><td class="num">${num(s.musc.toFixed(1))} kg</td><td class="num">${num(s.grasa.toFixed(1))} kg</td></tr>`).join("")}</table></div>` : "";
+  const ch = L.length > 1 ? `<div class="card"><div class="mm">Grasa (%)</div>${lineChart(L.map(m => ({x:m.fecha, y:m.grasa_pct})), {})}</div>` : "";
+  return `<h3 class="st">Composición corporal</h3>
+    ${kv([["Grasa", c.grasa_pct, "%", "grasa_pct"], ["Masa libre", c.mlg_kg, "kg", "mlg_kg"], ["Músculo", c.musc_kg, "kg", "musc_kg"]])}
+    ${kv([["Agua", c.agua_pct, "%", "agua_pct"], ["Áng. fase", c.angulo_fase, "°", "angulo_fase"], ["Visceral", c.grasa_visceral, "", "grasa_visceral"]])}
+    ${seg}${ch}
+    <div class="nt">${fCorta(c.fecha)} · ${esc(c.equipo)}. ${esc(c.condiciones || "")}</div>
+    ${c.lectura ? `<div class="card md"><div class="mm">Lectura</div>${md(c.lectura)}</div>` : ""}`;
+}
 function pintaPerfil(){
   cargaMV();
   setTimeout(initFigura, 0);
@@ -899,6 +913,7 @@ function pintaPerfil(){
     <div class="cover" id="cover"><model-viewer class="m3d" src="img/figura-3d.glb" alt="Figura 3D" auto-rotate auto-rotate-delay="0" rotation-per-second="18deg" camera-controls touch-action="none" interaction-prompt="none" disable-pan environment-image="neutral" exposure="1.05" shadow-intensity="1" shadow-softness="0.8" camera-orbit="0deg 82deg auto" field-of-view="26deg"></model-viewer><img class="px fb" src="img/figura-pixel.png" alt="" onerror="this.parentNode.classList.add('vacia')"><div class="cn">${esc(a.nombre)}<small>Hyrox Open · sub 1 h</small></div><div class="mleg"><i></i>Fresco<i class="b"></i>Cargado</div><div id="mtip" class="mtip"></div><div class="down">Desliza aquí ↑ para ver tus datos</div></div>
     <div class="pinfo"><div class="kv"><div><span>Peso</span> <b>${peso ? num(peso.kg) : "—"}</b> kg</div><div><span>Altura</span> <b>${a.altura_cm}</b> cm</div><div><span>VO2máx</span> <b>${vo2 ? vo2.v : "—"}</b></div></div>
     ${a.peso.length > 1 ? `<div class="card"><div class="mm">Peso</div>${lineChart(a.peso.map(p => ({x:p.fecha, y:p.kg})), {})}</div>` : `<div class="nt">Peso del ${fCorta(peso.fecha)}. La gráfica aparecerá con más pesajes.</div>`}
+    ${composicionHTML()}
     <h3 class="st">Carga de la semana</h3><div class="card">${cargaHTML()}</div>
     <h3 class="st">Objetivos</h3>
     <div class="card">${perfil.objetivos.map(o => {
