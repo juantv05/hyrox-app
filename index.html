@@ -997,11 +997,11 @@ function pintaTemporada(){
   const v = document.getElementById("v-temporada"), t = meta.temporada;
   if (!t){ v.innerHTML = `<div class="empty">Pulsa ⟳ para descargar la temporada.</div>`; return; }
   const hoy = hoyISO(), dias = f => Math.ceil((dt(f) - dt(hoy)) / 864e5);
-  const hitos = [["Maratón", "2027-02-21", "21 feb 2027", "Solo para acabarla"], ["Pruebas AGM", "2027-03-16", "16 y 22 mar 2027", "6 km · 1 km · flexiones"], ["Hyrox Open", "2027-10-01", "oct–nov 2027", "Menos de 1 h"]];
+  const hitos = [["Mini-Hyrox", "2026-12-18", "18 dic 2026", "Primera referencia de Hyrox"], ["Pruebas AGM", "2027-03-16", "16 y 22 mar 2027", "6 km · 1 km · flexiones"], ["Hyrox Open", "2027-10-01", "oct–nov 2027", "Menos de 1 h"]];
   const b = t.bloque_actual, total = Math.max(1, (dt(b.fin) - dt(b.inicio)) / 864e5 + 1), hecho = Math.min(total, Math.max(0, (dt(hoy) - dt(b.inicio)) / 864e5 + 1));
   const semHoy = plan[hoy] && plan[hoy].semana;
   const fases = (t.fases || []).map((f, i) => ({f, i})).filter(({i}) => verFases || visibleFase(t.fases, i, hoy));
-  const INICIO = "2026-10-23", CALLES = [["maraton", 0], ["agm", 1], ["hyrox", 2]];
+  const INICIO = "2026-10-23", CALLES = [["agm", 1], ["hyrox", 2]];
   const prog = f => Math.min(1, Math.max(0, (dt(hoy) - dt(INICIO)) / (dt(f) - dt(INICIO))));
   v.innerHTML = subswHTML("temporada") + `<div class="cover tcover" id="cover"><div class="cn">Temporada<small>${esc(t.objetivo || "")}</small></div>
       <div class="lanes">${CALLES.map(([k, i]) => { const [n, f, txt, sub] = hitos[i], pr = prog(f);
@@ -1010,7 +1010,7 @@ function pintaTemporada(){
           <div class="tip" id="tip${i}"><b>${n}</b> · ${txt}<br>Faltan ${Math.max(0, dias(f))} días · ${Math.round(pr*100)} % del camino<br><span>${sub}</span></div></div>`; }).join("")}</div>
       <div class="down">Desliza ↓</div></div>
     <div class="pinfo"><section class="tsec"><div class="tsh"><span>01</span> Próximos hitos</div>
-      <div class="hitos">${hitos.map(([n, f, txt, sub], i) => `<div class="hito"><div class="hn">${n}</div><div class="hd"><b>${i === 2 ? "≈ " : ""}${Math.max(0, dias(f))}</b> días</div><div class="hf">${txt}</div><div class="hs2">${sub}</div></div>`).join("")}</div>
+      <div class="hitos">${hitos.map((x, i) => [...x, i]).filter(x => x[1] >= hoy).map(([n, f, txt, sub, i]) => `<div class="hito"><div class="hn">${n}</div><div class="hd"><b>${i === 2 ? "≈ " : ""}${Math.max(0, dias(f))}</b> días</div><div class="hf">${txt}</div><div class="hs2">${sub}</div></div>`).join("")}</div>
       <div class="nt">El Hyrox aún no tiene fecha: cuento hasta el 1 de octubre.</div></section>
     <section class="tsec"><div class="tsh"><span>02</span> Bloque actual</div>
       <div class="card blq"><div class="bh"><div><div class="bn">${esc(b.nombre)}</div><div class="mm">${fCorta(b.inicio)} → ${fCorta(b.fin)} · ${hoy < b.inicio ? `empieza en ${dias(b.inicio)} días` : `día ${Math.round(hecho)} de ${Math.round(total)}`}</div></div>${b.explicacion ? `<button class="why" data-x="b">Por qué</button>` : ""}</div>
