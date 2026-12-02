@@ -1162,11 +1162,13 @@ function tendenciaHTML(){
     <div class="card"><div class="mm">Día a día</div><ul class="dlist">${lista}</ul><div class="nt">Toca un día para verlo arriba.</div></div>`;
 }
 function pintaSalud(){
-  const v = document.getElementById("v-salud"), g = garmin[saludFecha], hoy = saludFecha === hoyISO();
-  const tit = saludDet ? `<button class="back" data-back="1">← Salud</button><h1 class="vt">${esc((METS[saludDet] || {}).t || "")}</h1>` : `<h1 class="vt">Salud</h1>`;
-  const nav = `${tit}<div class="nav" style="padding:0;width:100%"><button data-sd="-1">◀</button><div class="d">${DIAS[dt(saludFecha).getDay()]} ${fCorta(saludFecha)}<small>${hoy ? "Hoy" : ""}</small></div><button data-sd="1" ${hoy ? "disabled" : ""}>▶</button></div>`;
+  const v = document.getElementById("v-salud"), hoy = saludFecha === hoyISO(); let g = garmin[saludFecha];
+  if (!saludDet && !hoy){ saludFecha = hoyISO(); return pintaSalud(); }   // la pantalla general siempre es hoy; los días anteriores, dentro de cada dato
+  const nav = !saludDet ? `<h1 class="vt">Salud</h1><div class="nt" style="margin-top:-6px">Hoy · ${DIAS[dt(saludFecha).getDay()]} ${fCorta(saludFecha)}</div>`
+    : `<button class="back" data-back="1">← Salud</button><h1 class="vt">${esc((METS[saludDet] || {}).t || "")}</h1><div class="nav" style="padding:0;width:100%"><button data-sd="-1">◀</button><div class="d">${DIAS[dt(saludFecha).getDay()]} ${fCorta(saludFecha)}<small>${hoy ? "Hoy" : ""}</small></div><button data-sd="1" ${hoy ? "disabled" : ""}>▶</button></div>`;
   if (!Object.keys(garmin).length){ v.innerHTML = nav + `<div class="empty">Pulsa ☰ → Actualizar datos para descargar tus datos de Garmin.</div>`; v.onclick = clickSalud; return; }
-  if (!g){ v.innerHTML = nav + `<div class="card"><div class="nt">Sin datos de Garmin para este día (reloj sin sincronizar, maniobras…).</div></div>` + (saludDet ? tendenciaHTML() : ""); v.onclick = clickSalud; return; }
+  if (!g && saludDet){ v.innerHTML = nav + `<div class="card"><div class="nt">Sin datos de Garmin para este día (reloj sin sincronizar, maniobras…).</div></div>` + tendenciaHTML(); v.onclick = clickSalud; return; }
+  const sinHoy = !g; if (!g) g = {};   // hoy aún sin descargar: tarjetas vacías, pero se puede entrar a ver los días anteriores
   const s = g.sueno || {}, h = g.hrv || {}, bb = g.body_battery || {}, em = g.estres_min || {};
   const IN = {}, card = (k, cls, inner) => { IN[k] = inner; return `<button class="sc ${cls || ""}" data-met="${k}">${inner}</button>`; };
   const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
@@ -1205,7 +1207,8 @@ function pintaSalud(){
   const acts = (g.actividades || []);
   if (acts.length) html += `<h3 class="st">Actividades</h3><div class="card"><ul class="list gacts">${acts.map(a => `<li><b>${esc(a.nombre || ACT[a.tipo] || a.tipo)}</b> · ${esc((a.inicio || "").slice(11,16))} · ${num(Math.round(a.duracion_min))}'${a.distancia_km ? ` · ${num(a.distancia_km)} km` : ""}${a.ritmo_min_km ? ` · ${Math.floor(a.ritmo_min_km)}:${String(Math.round(a.ritmo_min_km % 1 * 60)).padStart(2,"0")}/km` : ""}${a.fc_media ? ` · FC ${Math.round(a.fc_media)}` : ""}${a.te_aerobico != null ? ` · TE ${num(a.te_aerobico)}/${num(a.te_anaerobico || 0)}` : ""}${a.carga ? ` · carga ${a.carga}` : ""}</li>`).join("")}</ul></div>`;
   if (extraSesiones(saludFecha).kcal) html += `<div class="nt" style="margin:10px 2px">Calorías: tu reloj no graba la fuerza. Al dato de Garmin se suma una estimación de las sesiones sin grabar (fuerza propia 60' y F/C de la AGM 45' a 5 MET, Hyrox sin reloj 60' a 7,5 MET; Compendio de Actividades Físicas 2024), contando solo lo que queda por encima del reposo. Error orientativo ±20-30 %.</div>`;
-  html += `<div class="nt" style="margin:10px 2px">Actualizado ${esc((g.actualizado || "").slice(11,16))}${hoy ? " · los datos de hoy siguen sumando hasta la descarga de las 21:37" : ""}. Toca una tarjeta para ver su detalle, los días anteriores y el histórico.</div>`;
+  if (sinHoy) html += `<div class="nt" style="margin:10px 2px">Aún no hay datos de hoy: se descargan de Garmin a las 7:17, 9:17, 11:17, 13:17 y 21:37 (sincroniza el reloj con el móvil). Toca una tarjeta para ver los días anteriores.</div>`;
+  else html += `<div class="nt" style="margin:10px 2px">Actualizado ${esc((g.actualizado || "").slice(11,16))}${hoy ? " · los datos de hoy siguen sumando hasta la descarga de las 21:37" : ""}. Toca una tarjeta para ver su detalle, los días anteriores y el histórico.</div>`;
   v.innerHTML = html; v.onclick = clickSalud;
 }
 function clickSalud(ev){
@@ -1367,7 +1370,7 @@ document.getElementById("bCfg").onclick = () => { menu.classList.remove("on"); a
 const menu = document.getElementById("menu");
 document.getElementById("bMenu").onclick = () => menu.classList.add("on");
 menu.onclick = ev => { if (ev.target === menu) menu.classList.remove("on"); };
-document.getElementById("bSync").onclick = () => { menu.classList.remove("on"); sincronizar(); };
+document.getElementById("bSync").onclick = () => { menu.classList.remove("on"); sincronizar().finally(comprobarVersion); };
 document.getElementById("bBib").onclick = () => { menu.classList.remove("on"); biblioQ = ""; abrirBiblio(null); };
 document.getElementById("cClose").onclick = () => dlg.close();
 document.getElementById("cTest").onclick = async () => {
@@ -1378,6 +1381,19 @@ document.getElementById("cTest").onclick = async () => {
 };
 window.addEventListener("online", vaciarCola);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+/* Versión de la app: si la publicada (sw.js) es más nueva que esta, se recarga sola (como mucho una vez cada 2 min) */
+const APP_V = "hyrox-app-v20";
+async function comprobarVersion(){
+  try{
+    const t = await (await fetch("sw.js?t=" + Date.now(), {cache:"no-store"})).text(), v = (t.match(/hyrox-app-v\d+/) || [])[0];
+    if (!v || v === APP_V) return;
+    const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (r) await r.update();
+    const ult = +(sessionStorage.getItem("recargaV") || 0); if (Date.now() - ult < 120000) return;
+    sessionStorage.setItem("recargaV", Date.now()); setTimeout(() => location.reload(), 300);
+  }catch(e){}
+}
+comprobarVersion();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") comprobarVersion(); });
 const fijaCab = () => document.documentElement.style.setProperty("--hh", document.querySelector("header").offsetHeight + "px");
 fijaCab(); window.addEventListener("resize", fijaCab);
 irVista(vista); pintaSync();
