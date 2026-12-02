@@ -1100,9 +1100,30 @@ let ctrlFecha = hoyISO();
 /* ================= SALUD (datos de Garmin) ================= */
 let saludFecha = hoyISO(), saludMet = LS.get("saludMet", "pasos"), saludN = LS.get("saludN", 7);
 const vv = (o, ...k) => k.reduce((a, x) => a == null ? null : a[x], o);
+/* Gasto de las sesiones que el reloj no graba (fuerza propia, F/C de la AGM, Hyrox sin reloj).
+   Compendio de Actividades Físicas 2024 (Herrmann y col.): fuerza pesada 5,0 MET (02052), circuito moderado 5,0 (02035),
+   circuito vigoroso con kettlebell 7,5 (02040). Se suma el gasto NETO (MET − 1) × kg × h, porque Garmin ya cuenta el reposo. */
+function extraSesiones(f){
+  const p = plan[f], g = garmin[f]; if (!p || !g || f > hoyISO()) return {kcal:0, items:[]};
+  const kg = (pesoActual() || {}).kg || 77, d = regs[f] || hist[f] || {}, acts = g.actividades || [];
+  const hora = a => +(a.inicio || "").slice(11,13);
+  const grabada = (h0, h1) => acts.some(a => hora(a) >= h0 && hora(a) < h1 && (a.duracion_min || 0) >= 15);
+  const hecha = s => (d.sesiones && d.sesiones[s.id] && d.sesiones[s.id].terminada) || (d.dia && d.dia.hechas && d.dia.hechas[s.id]);
+  const items = [], add = (t, min, met) => items.push({t, min, kcal:Math.round((met - 1) * kg * min / 60)});
+  (p.sesiones || []).forEach(s => {
+    if (s.tipo === "agm"){
+      const c = (p.agm && p.agm.codigo) || "";
+      if (/^F\d/.test(c)) add(`${c} (AGM)`, 45, 5.0);
+      else if (/^C\d/.test(c) && !grabada(9, 12)) add(`${c} (AGM)`, 45, 5.0);
+    } else if (s.tipo === "fuerza" && hecha(s) && !acts.some(a => /strength/.test(a.tipo || ""))) add(s.titulo.split("·")[0].trim(), 60, 5.0);
+    else if (s.tipo === "hyrox" && hecha(s) && !grabada(s.momento === "Mañana" ? 7 : 13, s.momento === "Mañana" ? 14 : 23)) add("Hyrox", 60, 7.5);
+  });
+  return {kcal:items.reduce((a, i) => a + i.kcal, 0), items};
+}
+const calTotal = (g, f) => g.calorias_total != null ? g.calorias_total + extraSesiones(f).kcal : null;
 const METS = {
   pasos:{t:"Pasos", v:g => g.pasos, bar:true, meta:g => g.pasos_objetivo, f:x => Math.round(x).toLocaleString("es-ES")},
-  cal:{t:"Calorías totales", v:g => g.calorias_total, bar:true, f:x => Math.round(x).toLocaleString("es-ES")},
+  cal:{t:"Calorías (Garmin + fuerza)", v:(g, f) => calTotal(g, f), bar:true, f:x => Math.round(x).toLocaleString("es-ES")},
   fc:{t:"FC en reposo", v:g => g.fc_reposo, f:x => Math.round(x)},
   int:{t:"Minutos de intensidad", v:g => g.min_intensos, bar:true, f:x => Math.round(x)},
   sueno:{t:"Sueño (horas)", v:g => vv(g, "sueno", "min") != null ? g.sueno.min / 60 : null, bar:true, meta:() => 8, f:x => num(Math.round(x*10)/10)},
@@ -1123,7 +1144,7 @@ function gBars(pts, meta, fmt){
 }
 function tendenciaHTML(){
   const m = METS[saludMet] || METS.pasos, pts = [];
-  for (let i = saludN - 1; i >= 0; i--){ const f = addD(saludFecha, -i), g = garmin[f]; pts.push({x:f, y:g ? m.v(g) ?? null : null}); }
+  for (let i = saludN - 1; i >= 0; i--){ const f = addD(saludFecha, -i), g = garmin[f]; pts.push({x:f, y:g ? m.v(g, f) ?? null : null}); }
   const vals = pts.filter(p => p.y != null);
   if (!vals.length) return `<div class="card trend"><div class="mm">${m.t}</div><div class="nt">Sin datos en este periodo.</div></div>`;
   const media = vals.reduce((a, p) => a + p.y, 0) / vals.length, g0 = garmin[saludFecha];
@@ -1149,8 +1170,9 @@ function pintaSalud(){
   let html = nav + `<h3 class="st">Actividad</h3><div class="sgrid">
     ${card("pasos", "", `<span class="k">Pasos</span><span class="v">${g.pasos != null ? g.pasos.toLocaleString("es-ES") : "—"}</span>
       ${g.pasos_objetivo ? `<div class="pbar"><i class="${g.pasos >= g.pasos_objetivo ? "ok" : ""}" style="width:${pct(g.pasos, g.pasos_objetivo)}%"></i></div><span class="s">objetivo ${g.pasos_objetivo.toLocaleString("es-ES")}${g.km_andados ? ` · ${num(g.km_andados)} km` : ""}</span>` : ""}`)}
-    ${card("cal", "", `<span class="k">Calorías</span><span class="v">${g.calorias_total != null ? g.calorias_total.toLocaleString("es-ES") : "—"}<small>kcal</small></span>
-      <span class="s">activas ${g.calorias_activas ?? "—"} · reposo ${g.calorias_reposo ?? "—"}</span>`)}
+    ${(() => { const ex = extraSesiones(saludFecha), tot = calTotal(g, saludFecha);
+      return card("cal", "", `<span class="k">Calorías${ex.kcal ? " (est.)" : ""}</span><span class="v">${tot != null ? tot.toLocaleString("es-ES") : "—"}<small>kcal</small></span>
+      <span class="s">${ex.kcal ? `Garmin ${g.calorias_total.toLocaleString("es-ES")} + fuerza ~${ex.kcal} (${ex.items.map(i => `${esc(i.t)} ${i.min}'`).join(", ")})` : `activas ${g.calorias_activas ?? "—"} · reposo ${g.calorias_reposo ?? "—"}`}</span>`); })()}
     ${card("fc", "", `<span class="k">FC en reposo</span><span class="v">${g.fc_reposo ?? "—"}<small>lpm</small></span>
       <span class="s">7 d: ${g.fc_reposo_7d ?? "—"} · mín ${g.fc_min ?? "—"} · máx ${g.fc_max ?? "—"}</span>`)}
     ${card("int", "", `<span class="k">Min. intensidad</span><span class="v">${semInt}<small>/ ${objInt}</small></span>
@@ -1168,6 +1190,7 @@ function pintaSalud(){
   </div>` + tendenciaHTML();
   const acts = (g.actividades || []);
   if (acts.length) html += `<h3 class="st">Actividades</h3><div class="card"><ul class="list gacts">${acts.map(a => `<li><b>${esc(a.nombre || ACT[a.tipo] || a.tipo)}</b> · ${esc((a.inicio || "").slice(11,16))} · ${num(Math.round(a.duracion_min))}'${a.distancia_km ? ` · ${num(a.distancia_km)} km` : ""}${a.ritmo_min_km ? ` · ${Math.floor(a.ritmo_min_km)}:${String(Math.round(a.ritmo_min_km % 1 * 60)).padStart(2,"0")}/km` : ""}${a.fc_media ? ` · FC ${Math.round(a.fc_media)}` : ""}${a.te_aerobico != null ? ` · TE ${num(a.te_aerobico)}/${num(a.te_anaerobico || 0)}` : ""}${a.carga ? ` · carga ${a.carga}` : ""}</li>`).join("")}</ul></div>`;
+  if (extraSesiones(saludFecha).kcal) html += `<div class="nt" style="margin:10px 2px">Calorías: tu reloj no graba la fuerza. Al dato de Garmin se suma una estimación de las sesiones sin grabar (fuerza propia 60' y F/C de la AGM 45' a 5 MET, Hyrox sin reloj 60' a 7,5 MET; Compendio de Actividades Físicas 2024), contando solo lo que queda por encima del reposo. Error orientativo ±20-30 %.</div>`;
   html += `<div class="nt" style="margin:10px 2px">Actualizado ${esc((g.actualizado || "").slice(11,16))}${hoy ? " · los datos de hoy siguen sumando hasta la descarga de las 21:37" : ""}. Toca una tarjeta para ver su tendencia.</div>`;
   v.innerHTML = html; v.onclick = clickSalud;
 }
