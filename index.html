@@ -251,6 +251,10 @@ dialog.xp::backdrop,dialog::backdrop{background:rgba(10,12,10,.55)}
 .sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sc{background:var(--surface);border:1px solid var(--line);padding:12px;text-align:left;color:var(--ink);font:inherit;cursor:pointer;display:grid;gap:2px;align-content:start;min-width:0}
 .sc.full{grid-column:1/-1}.sc.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.sc.big{cursor:default;padding:16px}.sc.big .v{font-size:46px}.sc.big .s{font-size:12.5px}
+#v-salud .back{justify-self:start;background:none;border:0;color:var(--muted);font-family:var(--mono);font-size:13px;padding:2px 0;cursor:pointer}
+.dlist{list-style:none;margin:4px 0 0;padding:0}.dlist li{display:flex;justify-content:space-between;padding:8px 2px;border-top:1px solid var(--line);font-family:var(--mono);font-size:13px;cursor:pointer}
+.dlist li:first-child{border-top:0}.dlist li.on{color:var(--accent);font-weight:600}.dlist li b{font-weight:600}
 .sc .k{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .sc .v{font-family:var(--display);font-size:30px;font-weight:800;line-height:1.05}.sc .v small{font-size:14px;font-weight:600;margin-left:3px}
 .sc .s{font-family:var(--mono);font-size:11.5px;color:var(--muted);line-height:1.45}
@@ -259,7 +263,7 @@ dialog.xp::backdrop,dialog::backdrop{background:rgba(10,12,10,.55)}
 .f-pro{background:#3b4a2a}.f-rem{background:#8aa060}.f-lig{background:#c8d4ad}.f-des{background:var(--warn)}
 .e-rep{background:#5d8bb0}.e-baj{background:#e8b04a}.e-med{background:#e07a2a}.e-alt{background:#c0392b}
 .leg{display:flex;flex-wrap:wrap;gap:4px 10px;font-family:var(--mono);font-size:10.5px;color:var(--muted)}.leg b{display:inline-block;width:8px;height:8px;margin-right:4px;vertical-align:middle}
-.trend .seg{margin:6px 0 8px;max-width:180px}.chart .mt{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
+.trend .seg{margin:6px 0 8px;max-width:340px}.chart .mt{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3}
 .chart .br.hoy{fill:var(--accent)}
 /* biblioteca y edición de sesiones */
 .ex.quit .nm s{color:var(--muted)}.ex.quit .pl{color:var(--warn)}
@@ -1098,7 +1102,7 @@ function pintaTemporada(){
 /* ================= CONTROL (beta, solo en el móvil) ================= */
 let ctrlFecha = hoyISO();
 /* ================= SALUD (datos de Garmin) ================= */
-let saludFecha = hoyISO(), saludMet = LS.get("saludMet", "pasos"), saludN = LS.get("saludN", 7);
+let saludFecha = hoyISO(), saludMet = LS.get("saludMet", "pasos"), saludN = LS.get("saludN", 7), saludDet = null;   // saludDet: métrica abierta en detalle
 const vv = (o, ...k) => k.reduce((a, x) => a == null ? null : a[x], o);
 /* Gasto de las sesiones que el reloj no graba (fuerza propia, F/C de la AGM, Hyrox sin reloj).
    Compendio de Actividades Físicas 2024 (Herrmann y col.): fuerza pesada 5,0 MET (02052), circuito moderado 5,0 (02035),
@@ -1123,7 +1127,7 @@ function extraSesiones(f){
 const calTotal = (g, f) => g.calorias_total != null ? g.calorias_total + extraSesiones(f).kcal : null;
 const METS = {
   pasos:{t:"Pasos", v:g => g.pasos, bar:true, meta:g => g.pasos_objetivo, f:x => Math.round(x).toLocaleString("es-ES")},
-  cal:{t:"Calorías (Garmin + fuerza)", v:(g, f) => calTotal(g, f), bar:true, f:x => Math.round(x).toLocaleString("es-ES")},
+  cal:{t:"Calorías", v:(g, f) => calTotal(g, f), bar:true, f:x => Math.round(x).toLocaleString("es-ES")},
   fc:{t:"FC en reposo", v:g => g.fc_reposo, f:x => Math.round(x)},
   int:{t:"Minutos de intensidad", v:g => g.min_intensos, bar:true, f:x => Math.round(x)},
   sueno:{t:"Sueño (horas)", v:g => vv(g, "sueno", "min") != null ? g.sueno.min / 60 : null, bar:true, meta:() => 8, f:x => num(Math.round(x*10)/10)},
@@ -1139,27 +1143,32 @@ function gBars(pts, meta, fmt){
   pts.forEach((p, i) => { if (p.y == null) return; const x = L + i*bw + Math.max(1, bw*.15), w = Math.max(2, bw*.7);
     h += `<rect class="br ${p.x === saludFecha ? "hoy" : ""}" x="${x}" y="${Y(p.y)}" width="${w}" height="${H-B-Y(p.y)}"/>`;
     if (pts.length <= 7) h += `<text x="${x + w/2}" y="${Y(p.y)-3}" text-anchor="middle">${fmt(p.y)}</text>`; });
-  pts.forEach((p, i) => { if (pts.length <= 7 || i === 0 || i === pts.length - 1) h += `<text x="${L + i*bw + bw/2}" y="${H-7}" text-anchor="middle">${pts.length <= 7 ? DIAS[dt(p.x).getDay()] : fCorta(p.x)}</text>`; });
+  pts.forEach((p, i) => { if (pts.length <= 7 || i === 0 || i === pts.length - 1){ const an = pts.length <= 7 ? "middle" : i === 0 ? "start" : "end", x = pts.length <= 7 ? L + i*bw + bw/2 : i === 0 ? L : W - R;
+    h += `<text x="${x}" y="${H-7}" text-anchor="${an}">${pts.length <= 7 ? DIAS[dt(p.x).getDay()] : fCorta(p.x)}</text>`; } });
   return h + `</svg>`;
 }
 function tendenciaHTML(){
   const m = METS[saludMet] || METS.pasos, pts = [];
-  for (let i = saludN - 1; i >= 0; i--){ const f = addD(saludFecha, -i), g = garmin[f]; pts.push({x:f, y:g ? m.v(g, f) ?? null : null}); }
+  const prim = Object.keys(garmin).sort()[0] || saludFecha, N = saludN || Math.max(1, Math.round((dt(saludFecha) - dt(prim)) / 864e5) + 1);
+  for (let i = N - 1; i >= 0; i--){ const f = addD(saludFecha, -i), g = garmin[f]; pts.push({x:f, y:g ? m.v(g, f) ?? null : null}); }
   const vals = pts.filter(p => p.y != null);
   if (!vals.length) return `<div class="card trend"><div class="mm">${m.t}</div><div class="nt">Sin datos en este periodo.</div></div>`;
-  const media = vals.reduce((a, p) => a + p.y, 0) / vals.length, g0 = garmin[saludFecha];
+  const media = vals.reduce((a, p) => a + p.y, 0) / vals.length, g0 = garmin[saludFecha], lab = saludN ? `${saludN} días` : "todo el histórico";
   const graf = m.bar ? gBars(pts, m.meta && g0 ? m.meta(g0) : (m.meta ? m.meta({}) : null), m.f) : lineChart(vals, {});
-  return `<div class="card trend"><div class="mm">Tendencia · ${esc(m.t)}</div>
-    <div class="seg" data-sn>${[7, 30].map(n => `<button class="${saludN === n ? "on" : ""}" data-n="${n}">${n} días</button>`).join("")}</div>
-    ${graf}<div class="nt">Media ${saludN} días: <b>${m.f(media)}</b> · máx ${m.f(Math.max(...vals.map(p => p.y)))} · mín ${m.f(Math.min(...vals.map(p => p.y)))}${vals.length < saludN ? ` · ${saludN - vals.length} días sin datos` : ""}</div></div>`;
+  const lista = pts.slice().reverse().slice(0, 60).map(p => `<li class="${p.x === saludFecha ? "on" : ""}" data-sdf="${p.x}"><span>${DIAS[dt(p.x).getDay()]} ${fCorta(p.x)}</span><b>${p.y != null ? m.f(p.y) : "—"}</b></li>`).join("");
+  return `<div class="card trend"><div class="mm">Histórico</div>
+    <div class="seg" data-sn>${[[7, "7 días"], [30, "30 días"], [90, "90 días"], [0, "Todo"]].map(([n, t]) => `<button class="${saludN === n ? "on" : ""}" data-n="${n}">${t}</button>`).join("")}</div>
+    ${graf}<div class="nt">Media de ${lab}: <b>${m.f(media)}</b> · máx ${m.f(Math.max(...vals.map(p => p.y)))} · mín ${m.f(Math.min(...vals.map(p => p.y)))}${vals.length < N ? ` · ${N - vals.length} días sin datos` : ""}</div></div>
+    <div class="card"><div class="mm">Día a día</div><ul class="dlist">${lista}</ul><div class="nt">Toca un día para verlo arriba.</div></div>`;
 }
 function pintaSalud(){
   const v = document.getElementById("v-salud"), g = garmin[saludFecha], hoy = saludFecha === hoyISO();
-  const nav = `<h1 class="vt">Salud</h1><div class="nav" style="padding:0;width:100%"><button data-sd="-1">◀</button><div class="d">${DIAS[dt(saludFecha).getDay()]} ${fCorta(saludFecha)}<small>${hoy ? "Hoy" : ""}</small></div><button data-sd="1" ${hoy ? "disabled" : ""}>▶</button></div>`;
+  const tit = saludDet ? `<button class="back" data-back="1">← Salud</button><h1 class="vt">${esc((METS[saludDet] || {}).t || "")}</h1>` : `<h1 class="vt">Salud</h1>`;
+  const nav = `${tit}<div class="nav" style="padding:0;width:100%"><button data-sd="-1">◀</button><div class="d">${DIAS[dt(saludFecha).getDay()]} ${fCorta(saludFecha)}<small>${hoy ? "Hoy" : ""}</small></div><button data-sd="1" ${hoy ? "disabled" : ""}>▶</button></div>`;
   if (!Object.keys(garmin).length){ v.innerHTML = nav + `<div class="empty">Pulsa ☰ → Actualizar datos para descargar tus datos de Garmin.</div>`; v.onclick = clickSalud; return; }
-  if (!g){ v.innerHTML = nav + `<div class="card"><div class="nt">Sin datos de Garmin para este día (reloj sin sincronizar, maniobras…).</div></div>` + tendenciaHTML(); v.onclick = clickSalud; return; }
+  if (!g){ v.innerHTML = nav + `<div class="card"><div class="nt">Sin datos de Garmin para este día (reloj sin sincronizar, maniobras…).</div></div>` + (saludDet ? tendenciaHTML() : ""); v.onclick = clickSalud; return; }
   const s = g.sueno || {}, h = g.hrv || {}, bb = g.body_battery || {}, em = g.estres_min || {};
-  const card = (k, cls, inner) => `<button class="sc ${cls || ""} ${saludMet === k ? "on" : ""}" data-met="${k}">${inner}</button>`;
+  const IN = {}, card = (k, cls, inner) => { IN[k] = inner; return `<button class="sc ${cls || ""}" data-met="${k}">${inner}</button>`; };
   const pct = (a, b) => b ? Math.min(100, Math.round(a / b * 100)) : 0;
   // minutos de intensidad de la semana (lunes → este día), como cuenta Garmin (vigorosos ×2)
   const lun = addD(saludFecha, -((dt(saludFecha).getDay() + 6) % 7)); let semInt = 0;
@@ -1187,16 +1196,23 @@ function pintaSalud(){
       <span class="s">+${bb.cargado ?? "—"} cargado<br>−${bb.gastado ?? "—"} gastado</span>`)}
     ${card("est", "full", `<span class="k">Estrés medio</span><span class="v">${g.estres_medio ?? "—"}</span>
       ${em.reposo != null ? stk([["e-rep", em.reposo], ["e-baj", em.bajo], ["e-med", em.medio], ["e-alt", em.alto]]) + `<div class="leg"><span><b class="e-rep"></b>Reposo ${hm(em.reposo)}</span><span><b class="e-baj"></b>Bajo ${hm(em.bajo)}</span><span><b class="e-med"></b>Medio ${hm(em.medio)}</span><span><b class="e-alt"></b>Alto ${hm(em.alto)}</span></div>` : ""}`)}
-  </div>` + tendenciaHTML();
+  </div>`;
+  if (saludDet){
+    html = nav + `<div class="sc full big">${IN[saludDet] || ""}</div>` + tendenciaHTML();
+    if (saludDet === "cal" && extraSesiones(saludFecha).kcal) html += `<div class="nt" style="margin:10px 2px">Tu reloj no graba la fuerza. Al dato de Garmin se suma una estimación de las sesiones sin grabar (fuerza propia 60' y F/C de la AGM 45' a 5 MET, Hyrox sin reloj 60' a 7,5 MET; Compendio de Actividades Físicas 2024), contando solo lo que queda por encima del reposo. Error orientativo ±20-30 %.</div>`;
+    v.innerHTML = html; v.onclick = clickSalud; return;
+  }
   const acts = (g.actividades || []);
   if (acts.length) html += `<h3 class="st">Actividades</h3><div class="card"><ul class="list gacts">${acts.map(a => `<li><b>${esc(a.nombre || ACT[a.tipo] || a.tipo)}</b> · ${esc((a.inicio || "").slice(11,16))} · ${num(Math.round(a.duracion_min))}'${a.distancia_km ? ` · ${num(a.distancia_km)} km` : ""}${a.ritmo_min_km ? ` · ${Math.floor(a.ritmo_min_km)}:${String(Math.round(a.ritmo_min_km % 1 * 60)).padStart(2,"0")}/km` : ""}${a.fc_media ? ` · FC ${Math.round(a.fc_media)}` : ""}${a.te_aerobico != null ? ` · TE ${num(a.te_aerobico)}/${num(a.te_anaerobico || 0)}` : ""}${a.carga ? ` · carga ${a.carga}` : ""}</li>`).join("")}</ul></div>`;
   if (extraSesiones(saludFecha).kcal) html += `<div class="nt" style="margin:10px 2px">Calorías: tu reloj no graba la fuerza. Al dato de Garmin se suma una estimación de las sesiones sin grabar (fuerza propia 60' y F/C de la AGM 45' a 5 MET, Hyrox sin reloj 60' a 7,5 MET; Compendio de Actividades Físicas 2024), contando solo lo que queda por encima del reposo. Error orientativo ±20-30 %.</div>`;
-  html += `<div class="nt" style="margin:10px 2px">Actualizado ${esc((g.actualizado || "").slice(11,16))}${hoy ? " · los datos de hoy siguen sumando hasta la descarga de las 21:37" : ""}. Toca una tarjeta para ver su tendencia.</div>`;
+  html += `<div class="nt" style="margin:10px 2px">Actualizado ${esc((g.actualizado || "").slice(11,16))}${hoy ? " · los datos de hoy siguen sumando hasta la descarga de las 21:37" : ""}. Toca una tarjeta para ver su detalle, los días anteriores y el histórico.</div>`;
   v.innerHTML = html; v.onclick = clickSalud;
 }
 function clickSalud(ev){
   const d = ev.target.closest("[data-sd]"); if (d){ const n = addD(saludFecha, +d.dataset.sd); if (n <= hoyISO()){ saludFecha = n; pintaSalud(); } return; }
-  const m = ev.target.closest("[data-met]"); if (m){ saludMet = m.dataset.met; LS.set("saludMet", saludMet); pintaSalud(); const tr = document.querySelector("#v-salud .trend"); if (tr) tr.scrollIntoView({block:"nearest", behavior:"smooth"}); return; }
+  const m = ev.target.closest("[data-met]"); if (m){ saludMet = saludDet = m.dataset.met; LS.set("saludMet", saludMet); pintaSalud(); window.scrollTo(0, 0); return; }
+  if (ev.target.closest("[data-back]")){ saludDet = null; pintaSalud(); window.scrollTo(0, 0); return; }
+  const sf = ev.target.closest("[data-sdf]"); if (sf){ saludFecha = sf.dataset.sdf; pintaSalud(); window.scrollTo(0, 0); return; }
   const n = ev.target.closest("[data-n]"); if (n){ saludN = +n.dataset.n; LS.set("saludN", saludN); pintaSalud(); }
 }
 const estCtrl = (g, d) => { const k = `control/${g}/${d}`; if (cola.includes(k)) return `<div class="state pend">Guardado en el móvil · se enviará al tener red</div>`; return (ctrl[g] || {})[d] && ctrl[g][d].updatedAt ? `<div class="state ok">✓ Enviado</div>` : ""; };
