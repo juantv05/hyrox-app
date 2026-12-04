@@ -157,6 +157,7 @@ details.adj p{margin:4px 0;white-space:pre-wrap}
 .kv div{padding:10px 12px;border-right:1px solid var(--line)}.kv div:last-child{border-right:0}
 .kv span{display:block;font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .kv b{font-family:var(--display);font-size:24px;font-weight:700}
+.rdesc{padding:6px 0 2px;font-size:13px}
 .tbl{background:var(--surface);border:1px solid var(--line)}
 .tbl table{border-collapse:collapse;width:100%;font-size:13.5px;table-layout:fixed}
 .tbl td,.tbl th{overflow-wrap:anywhere}
@@ -484,11 +485,13 @@ function resumenContinuo(e){
   return p.join(" · ");
 }
 function resumenRondas(e){
-  return `<ul class="list">${e.rondas.map(r => {
+  const med = x => [x.series && `${x.series}×`, x.distancia_m && `${x.distancia_m} m`, x.duracion_s && `${x.duracion_s}"`, x.reps && `${x.reps} reps`, x.kg && `${x.kg} kg`, x.carga, x.ritmo].filter(Boolean).join(" ");
+  const n = e.rondas.length, d = e.descanso_entre_rondas_s;
+  const cab = `<div class="rdesc"><b>${n} rondas</b> · ${d ? `descanso entre rondas: <b>${durTxt(d)}</b> (no seguidas)` : "<b>seguidas, sin descanso entre rondas</b>"}</div>`;
+  return cab + `<ul class="list">${e.rondas.map(r => {
     const es = r.estacion, c = r.carrera;
-    const det = es.partes ? es.partes.map(p => `${p.nombre} ${p.distancia_m ? p.distancia_m+" m" : ""}${p.reps ? p.reps+" reps" : ""}`).join(" + ")
-      : [es.series && `${es.series}×`, es.distancia_m && `${es.distancia_m} m`, es.reps && `${es.reps} reps`, es.kg && `${es.kg} kg`, es.carga, es.ritmo].filter(Boolean).join(" ");
-    return `<li>${c ? `${c.distancia_m} m a ${esc(c.ritmo)} → ` : ""}<b>${esc(es.nombre)}</b> ${esc(det)}${es.rpe_obj ? ` · RPE ${es.rpe_obj}` : ""}${es.alternativa ? `<div class="nt">Alternativa: ${esc(es.alternativa)}</div>` : ""}</li>`;
+    const det = es.partes ? es.partes.map(p => `${esc(p.nombre)} ${esc(med(p))}${p.nota ? ` <i>(${esc(p.nota)})</i>` : ""}`).join(" + ") : esc(med(es));
+    return `<li>${c ? `${c.distancia_m} m a ${esc(c.ritmo)}${c.rpe_obj ? ` (RPE ${c.rpe_obj})` : ""} → ` : ""}<b>${esc(es.nombre)}</b> ${es.partes ? det : det}${es.rpe_obj ? ` · RPE ${es.rpe_obj}` : ""}${es.nota ? `<div class="nt">${esc(es.nota)}</div>` : ""}${es.alternativa ? `<div class="nt">Alternativa: ${esc(es.alternativa)}</div>` : ""}</li>`;
   }).join("")}</ul>${e.objetivo ? `<div class="nt">${esc(e.objetivo)}</div>` : ""}`;
 }
 
@@ -1397,7 +1400,7 @@ document.getElementById("cTest").onclick = async () => {
 window.addEventListener("online", vaciarCola);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* Versión de la app: si la publicada (sw.js) es más nueva que esta, se recarga sola (como mucho una vez cada 2 min) */
-const APP_V = "hyrox-app-v21";
+const APP_V = "hyrox-app-v22";
 async function comprobarVersion(){
   try{
     const t = await (await fetch("sw.js?t=" + Date.now(), {cache:"no-store"})).text(), v = (t.match(/hyrox-app-v\d+/) || [])[0];
