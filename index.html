@@ -162,6 +162,7 @@ details.adj p{margin:4px 0;white-space:pre-wrap}
 .tbl td,.tbl th{overflow-wrap:anywhere}
 .tbl th,.tbl td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
 .tbl tr:last-child td{border-bottom:0}
+.tbl table.hx{font-size:12.5px}.tbl table.hx th:nth-child(1){width:28%}.tbl table.hx th:nth-child(2){width:27%}.tbl table.hx th:nth-child(3){width:21%}.tbl tr.tot td{font-weight:600;border-top:2px solid var(--line)}
 .tbl th{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:500;letter-spacing:.04em;background:var(--soft)}
 .tbl td.num{font-family:var(--mono)}
 .goal{display:grid;gap:4px;padding:8px 0;border-bottom:1px solid var(--line)}.goal:last-child{border-bottom:0}
@@ -1062,9 +1063,22 @@ function visibleFase(fases, i, hoy){
   if (cur < 0) cur = Math.max(0, fases.findIndex(f => f.inicio > hoy));
   return i === cur || i === cur + 1;
 }
+function hyroxHTML(){
+  const h = perfil && perfil.hyrox; if (!h) return "";
+  const f = (a, b, c, d, cl) => `<tr${cl ? ` class="${cl}"` : ""}><td>${esc(a)}</td><td>${esc(b)}</td><td class="num"><b>${esc(c)}</b></td><td class="num">${esc(d)}</td></tr>`;
+  const c = h.carrera || {}, t = h.transiciones || {};
+  return `<section class="tsec"><div class="tsh"><span>02</span> ${esc(h.titulo || "Objetivo Hyrox")}</div>
+    <div class="tbl"><table class="hx"><tr><th>Tramo</th><th>Reto</th><th>Meta</th><th>Ahora</th></tr>
+    ${f("Carrera", c.reto || "8 × 1 km", c.objetivo || "", c.actual || "—")}
+    ${(h.estaciones || []).map(e => f(e.nombre, e.reto || "", e.objetivo || "", e.actual || "—")).join("")}
+    ${f("Transiciones", t.reto || "", t.objetivo || "", t.actual || "—")}
+    ${f("Total", `${c.total || ""} + ${h.estaciones_total || ""}`, h.total || "", "—", "tot")}</table></div>
+    ${h.nota ? `<div class="nt">${esc(h.nota)}</div>` : ""}</section>`;
+}
 function pintaTemporada(){
   const v = document.getElementById("v-temporada"), t = meta.temporada;
   if (!t){ v.innerHTML = `<div class="empty">Pulsa ⟳ para descargar la temporada.</div>`; return; }
+  const hy = !!(perfil && perfil.hyrox);
   const hoy = hoyISO(), dias = f => Math.ceil((dt(f) - dt(hoy)) / 864e5);
   const hitos = [["Mini-Hyrox", "2026-12-18", "18 dic 2026", "Primera referencia de Hyrox"], ["Pruebas AGM", "2027-03-16", "16 y 22 mar 2027", "6 km · 1 km · flexiones"], ["Hyrox Open", "2027-10-01", "oct–nov 2027", "Menos de 1 h"]];
   const b = t.bloque_actual, total = Math.max(1, (dt(b.fin) - dt(b.inicio)) / 864e5 + 1), hecho = Math.min(total, Math.max(0, (dt(hoy) - dt(b.inicio)) / 864e5 + 1));
@@ -1081,11 +1095,12 @@ function pintaTemporada(){
     <div class="pinfo"><section class="tsec"><div class="tsh"><span>01</span> Próximos hitos</div>
       <div class="hitos">${hitos.map((x, i) => [...x, i]).filter(x => x[1] >= hoy).map(([n, f, txt, sub, i]) => `<div class="hito"><div class="hn">${n}</div><div class="hd"><b>${i === 2 ? "≈ " : ""}${Math.max(0, dias(f))}</b> días</div><div class="hf">${txt}</div><div class="hs2">${sub}</div></div>`).join("")}</div>
       <div class="nt">El Hyrox aún no tiene fecha: cuento hasta el 1 de octubre.</div></section>
-    <section class="tsec"><div class="tsh"><span>02</span> Bloque actual</div>
+    ${hyroxHTML()}
+    <section class="tsec"><div class="tsh"><span>${hy ? "03" : "02"}</span> Bloque actual</div>
       <div class="card blq"><div class="bh"><div><div class="bn">${esc(b.nombre)}</div><div class="mm">${fCorta(b.inicio)} → ${fCorta(b.fin)} · ${hoy < b.inicio ? `empieza en ${dias(b.inicio)} días` : `día ${Math.round(hecho)} de ${Math.round(total)}`}</div></div>${b.explicacion ? `<button class="why" data-x="b">Por qué</button>` : ""}</div>
         <div class="bar"><i style="width:${Math.round(hecho/total*100)}%"></i></div></div>
       <div class="semanas">${(b.semanas || []).map((w, i) => `<div class="sem ${w.n === semHoy ? "cur" : ""}"><div class="sn2">Semana ${w.n}${w.n === semHoy ? ` <em>Esta semana</em>` : ""}</div><div class="sf">${esc(w.fechas || "")}</div><div class="sfo">${esc(w.foco || "")}</div><div class="sb">${w.km_objetivo != null ? `<span class="chip">${w.km_objetivo} km</span>` : ""}${w.explicacion ? `<button class="why" data-x="w${i}">Por qué</button>` : ""}</div></div>`).join("")}</div></section>
-    <section class="tsec"><div class="tsh"><span>03</span> Fases de la temporada</div>
+    <section class="tsec"><div class="tsh"><span>${hy ? "04" : "03"}</span> Fases de la temporada</div>
       <div class="linea">${fases.map(({f, i}) => { const cur = f.inicio <= hoy && hoy <= f.fin, pas = f.fin < hoy;
         return `<div class="fase ${cur ? "cur" : ""} ${pas ? "pas" : ""}"><div class="fd">${fCorta(f.inicio)} → ${fCorta(f.fin)}${cur ? ` <em>Ahora</em>` : ""}</div><div class="fn">${esc(f.nombre)}</div>${f.foco ? `<div class="ffo">${esc(f.foco)}</div>` : ""}${f.claves ? `<div class="pk">${esc(Array.isArray(f.claves) ? f.claves.join(" · ") : f.claves)}</div>` : ""}${f.explicacion ? `<button class="why" data-x="f${i}">Por qué</button>` : ""}</div>`; }).join("")}</div>
       <div class="btns"><button data-x="todas">${verFases ? "Ver solo la actual y la siguiente" : `Ver todas las fases (${(t.fases || []).length})`}</button></div></section></div>`;
@@ -1382,7 +1397,7 @@ document.getElementById("cTest").onclick = async () => {
 window.addEventListener("online", vaciarCola);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* Versión de la app: si la publicada (sw.js) es más nueva que esta, se recarga sola (como mucho una vez cada 2 min) */
-const APP_V = "hyrox-app-v20";
+const APP_V = "hyrox-app-v21";
 async function comprobarVersion(){
   try{
     const t = await (await fetch("sw.js?t=" + Date.now(), {cache:"no-store"})).text(), v = (t.match(/hyrox-app-v\d+/) || [])[0];
