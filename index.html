@@ -140,6 +140,7 @@ textarea{min-height:60px;resize:vertical}
 details.hist>summary,details.adj>summary{cursor:pointer;list-style:none;font-family:var(--mono);font-size:12px;color:var(--muted)}
 details.hist>summary::-webkit-details-marker,details.adj>summary::-webkit-details-marker{display:none}
 details.hist>summary::before,details.adj>summary::before{content:"▸ "}details[open].hist>summary::before,details[open].adj>summary::before{content:"▾ "}
+.card.fb{border-left:3px solid var(--accent)}
 details.adj{font-size:13px;border-left:3px solid var(--accent);padding:2px 8px}
 details.adj p{margin:4px 0;white-space:pre-wrap}
 .hs{border-top:1px solid var(--line);padding:6px 0}.hs>summary{color:var(--ink)!important;font-size:13px!important}
@@ -592,6 +593,7 @@ function render(){
   const ses = [...p.sesiones].sort((a, b) => (ORDEN[a.momento] ?? 9) - (ORDEN[b.momento] ?? 9));
   const conAjuste = p.ajuste ? ses.find(s => s.tipo !== "agm") : null;
   for (const s of ses) h += sesionHTML(p, s, s === conAjuste);
+  if (p.feedback && p.feedback.texto) h += `<div class="card fb"><div class="mm">Feedback del entrenador${p.feedback.fecha ? " · " + fCorta(p.feedback.fecha) : ""}</div>${md(p.feedback.texto)}</div>`;
   h += diaHTML(p);
   m.innerHTML = h;
   if (irA){ const el = m.querySelector(`[data-eid="${irA}"]`); irA = null; if (el) el.scrollIntoView({block:"start"}); }
@@ -1400,7 +1402,7 @@ document.getElementById("cTest").onclick = async () => {
 window.addEventListener("online", vaciarCola);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* Versión de la app: si la publicada (sw.js) es más nueva que esta, se recarga sola (como mucho una vez cada 2 min) */
-const APP_V = "hyrox-app-v22";
+const APP_V = "hyrox-app-v23";
 async function comprobarVersion(){
   try{
     const t = await (await fetch("sw.js?t=" + Date.now(), {cache:"no-store"})).text(), v = (t.match(/hyrox-app-v\d+/) || [])[0];
