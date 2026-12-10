@@ -500,8 +500,12 @@ function resumenRondas(e){
 function regSesion(f, s){
   regs[f] = regs[f] || (hist[f] ? JSON.parse(JSON.stringify(hist[f])) : {fecha:f, sesiones:{}});
   const r = regs[f].sesiones[s.id] = regs[f].sesiones[s.id] || {titulo:s.titulo, terminada:false, ejercicios:{}};
+  if (!r.terminada) r.titulo = s.titulo;
   s.ejercicios.filter(registrable).forEach(e => {
-    if (r.ejercicios[e.id]) return;
+    const ya = r.ejercicios[e.id];
+    // borrador sin tocar de un ejercicio que el plan ha cambiado (otro nombre u otro nº de series): se rehace desde el plan
+    const sinTocar = ya && !ya.extra && !ya.sustituye && !ya.quitado && !(ya.series ? ya.series.some(o => o.hecha || o.rpe != null) : ya.hecha);
+    if (ya && !(sinTocar && (ya.nombre !== e.nombre || (ya.series && ya.series.length !== (e.series || []).length)))) return;
     r.ejercicios[e.id] = esMovilidad(e)
       ? {nombre:e.nombre, hecha:false, minutos:e.duracion_min ?? null}
       : {nombre:e.nombre, series:(e.series||[]).map(x => ({n:x.n, kg:x.kg ?? null, reps:numReps(x.reps), duracion_s:x.duracion_s ?? null,
@@ -1402,7 +1406,7 @@ document.getElementById("cTest").onclick = async () => {
 window.addEventListener("online", vaciarCola);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* Versión de la app: si la publicada (sw.js) es más nueva que esta, se recarga sola (como mucho una vez cada 2 min) */
-const APP_V = "hyrox-app-v23";
+const APP_V = "hyrox-app-v24";
 async function comprobarVersion(){
   try{
     const t = await (await fetch("sw.js?t=" + Date.now(), {cache:"no-store"})).text(), v = (t.match(/hyrox-app-v\d+/) || [])[0];
