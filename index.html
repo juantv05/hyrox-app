@@ -147,8 +147,6 @@ details.adj p{margin:4px 0;white-space:pre-wrap}
 .hs ul{margin:4px 0 2px;padding-left:18px;font-size:13px}
 .info{background:none;border:1px solid var(--line);color:var(--muted);font-family:var(--mono);font-size:11px;padding:0 6px;margin-left:6px;cursor:pointer;vertical-align:middle}
 .pinfo{position:relative;z-index:1;background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding-top:12px;margin-top:-12px;box-shadow:0 -30px 30px var(--bg)}
-.entsw{position:sticky;top:var(--hh,52px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px max(14px,env(safe-area-inset-left))}
-.entsw .seg{max-width:732px;margin:0 auto;flex-wrap:nowrap}.entsw .seg button{padding:8px 6px;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em}
 .nit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:8px 0;border-top:1px solid var(--line)}.nit:first-of-type{border-top:0}
 .nit .nm{font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:uppercase}.nit .np{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;grid-row:1/3;grid-column:2;align-self:center}
 .nit .nn{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
@@ -288,7 +286,6 @@ dialog.xp::backdrop,dialog::backdrop{background:rgba(10,12,10,.55)}
 <div class="menu" id="menu"><div class="pan"><h3>Menú</h3><button id="bBib">▤&nbsp; Biblioteca de ejercicios</button><button id="bSync">⟳&nbsp; Actualizar datos</button><button id="bCfg">⚙&nbsp; Ajustes</button><div class="st2">Estado: <span id="sync">—</span></div></div></div>
 
 <section class="view" id="v-entreno">
- <div class="entsw" id="entsw"></div>
  <div class="nav"><button id="prev">◀</button><div class="d" id="dTitle"></div><button id="next">▶</button></div>
  <div class="week" id="week"></div>
  <main id="main"></main>
@@ -335,8 +332,7 @@ let hist = LS.get("hist", {});          // fecha -> registro bajado de GitHub
 let cola = LS.get("cola", []);
 let ctrl = LS.get("ctrl", {diario:{}, semanal:{}});   // control (beta, solo en el móvil)
 let garmin = LS.get("garmin", {}), gsha = LS.get("gsha", {});
-let nutri = LS.get("nutri", null);   // plan/nutricion.json
-let entSub = LS.get("entSub", "entreno");   // subapartado de la pestaña Entreno: entreno | nutricion   // garmin/AAAA-MM-DD.json (lo escribe GitHub Actions)
+// garmin/AAAA-MM-DD.json (lo escribe GitHub Actions)
 const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
 let fecha = hoyISO();
 let vista = LS.get("vista", "entreno");
@@ -367,8 +363,7 @@ async function bajarPlan(){
   const nuevo = {};
   await Promise.all(idx.fechas.map(async f => { nuevo[f] = JSON.parse(await gh(`plan/${f}.json`, {raw:true})); }));
   plan = nuevo; LS.set("plan", plan);
-  const [m, p, bj, nu] = await Promise.all([gh("plan/meta.json", {raw:true}), gh("plan/perfil.json", {raw:true}), gh("plan/ejercicios.json", {raw:true}), gh("plan/nutricion.json", {raw:true})]);
-  if (nu){ nutri = JSON.parse(nu); LS.set("nutri", nutri); }
+  const [m, p, bj] = await Promise.all([gh("plan/meta.json", {raw:true}), gh("plan/perfil.json", {raw:true}), gh("plan/ejercicios.json", {raw:true})]);
   if (bj){ biblio = JSON.parse(bj).fichas || []; LS.set("biblio", biblio); }
   if (m){ meta = JSON.parse(m); LS.set("meta", meta); }
   if (p){ perfil = JSON.parse(p); LS.set("perfil", perfil); }
@@ -585,13 +580,10 @@ function render(){
   const lun = addD(fecha, -((d.getDay()+6)%7));
   document.getElementById("week").innerHTML = [0,1,2,3,4,5,6].map(i => {
     const f = addD(lun, i), x = dt(f), dia = regs[f] || hist[f];
-    const log = entSub === "nutricion" ? !!(dia && dia.nutri && (dia.nutri.peso || Object.values(dia.nutri.checks || {}).some(Boolean)))
-      : dia && (Object.values(dia.sesiones || {}).some(s => s.terminada) || (dia.dia && Object.values(dia.dia.hechas || {}).some(Boolean)));
+    const log = dia && (Object.values(dia.sesiones || {}).some(s => s.terminada) || (dia.dia && Object.values(dia.dia.hechas || {}).some(Boolean)));
     return `<button data-f="${f}" class="${f===fecha?"sel":""} ${f===hoyISO()?"hoy":""} ${log?"log":""}">${DIAS[x.getDay()]}<b>${x.getDate()}</b></button>`;
   }).join("");
-  document.getElementById("entsw").innerHTML = `<div class="seg">${[["entreno","Entreno"],["nutricion","Nutrición"]].map(([k, n]) => `<button class="${entSub === k ? "on" : ""}" data-esub="${k}">${n}</button>`).join("")}</div>`;
   const m = document.getElementById("main");
-  if (entSub === "nutricion"){ m.innerHTML = nutriHTML(fecha); return; }
   if (!p){ m.innerHTML = `<div class="empty">${Object.keys(plan).length ? "No hay plan para este día." : "Pulsa ⚙ para conectar tus datos y luego ⟳."}</div>`; return; }
   let h = cabecera(p);
   const ses = [...p.sesiones].sort((a, b) => (ORDEN[a.momento] ?? 9) - (ORDEN[b.momento] ?? 9));
@@ -602,54 +594,15 @@ function render(){
   m.innerHTML = h;
   if (irA){ const el = m.querySelector(`[data-eid="${irA}"]`); irA = null; if (el) el.scrollIntoView({block:"start"}); }
 }
-/* ================= NUTRICIÓN (subapartado de Entreno) ================= */
-function tipoDiaNutri(f){
-  const p = plan[f]; if (!p) return "normal";
-  if (p.nutricion && p.nutricion.tipo) return p.nutricion.tipo;
-  const ses = p.sesiones || [], tipos = ses.map(s => s.tipo);
-  if (tipos.includes("maniobras")) return "maniobras";
-  const reales = ses.filter(s => !["descanso", "recuperacion"].includes(s.tipo) && !/opcional/i.test(s.titulo || ""));
-  if (!reales.length) return "suave";
-  if (tipos.includes("hyrox") || (p.km_plan || 0) >= 10 || reales.some(s => /test/i.test(s.titulo || "")) || reales.length >= 2) return "alto";
-  return "normal";
-}
-function baseNutri(f, tipo){
-  if (tipo === "maniobras") return "maniobras";
-  if ((nutri.periodos_casa || []).some(r => r.inicio <= f && f <= r.fin)) return "casa";
-  const wd = dt(f).getDay(); return wd >= 1 && wd <= 4 ? "academia_lj" : "academia_finde";
-}
-// todos los pesos: perfil (Claude), control semanal y los que apuntas en Nutrición
+/* ================= pesos (control diario opcional, control semanal y perfil) ================= */
 function pesosTodos(){
   const m = {};
   ((perfil && perfil.atleta && perfil.atleta.peso) || []).forEach(p => m[p.fecha] = p.kg);
   Object.entries(ctrl.semanal || {}).forEach(([d, w]) => { if (w.peso) m[d] = w.peso; });
-  [...new Set([...Object.keys(hist), ...Object.keys(regs)])].forEach(d => { const n = (regs[d] || hist[d] || {}).nutri; if (n && n.peso) m[d] = n.peso; });
+  Object.entries(ctrl.diario || {}).forEach(([d, w]) => { if (w.peso) m[d] = w.peso; });
+  [...new Set([...Object.keys(hist), ...Object.keys(regs)])].forEach(d => { const n = (regs[d] || hist[d] || {}).nutri; if (n && n.peso) m[d] = n.peso; });   // pesos antiguos apuntados en la sección de nutrición, ya retirada
   return Object.entries(m).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([x, y]) => ({x, y}));
 }
-const nutriReg = f => { regs[f] = regs[f] || (hist[f] ? JSON.parse(JSON.stringify(hist[f])) : {fecha:f, sesiones:{}}); const n = regs[f].nutri = regs[f].nutri || {}; n.checks = n.checks || {}; return n; };
-function nutriHTML(f){
-  if (!nutri) return `<div class="empty">Pulsa ☰ → Actualizar datos para cargar la nutrición.</div>`;
-  const tipo = tipoDiaNutri(f), bk = baseNutri(f, tipo), base = nutri.bases[bk] || {items:[]}, t = nutri.tipos_dia[tipo] || {};
-  const n = (regs[f] || hist[f] || {}).nutri || {}, ch = n.checks || {}, pend = cola.includes(f), o = nutri.objetivos;
-  const ps = pesosTodos(), ult = ps[ps.length-1], ini = o.peso && o.peso.inicio;
-  let ritmo = "";
-  if (ult && ini && ult.x > ini.fecha){ const dias = (dt(ult.x) - dt(ini.fecha)) / 864e5, dif = Math.round((ult.y - ini.kg)*10)/10;
-    ritmo = `${dif >= 0 ? "+" : ""}${num(dif)} kg desde el ${fCorta(ini.fecha)}` + (dias >= 21 ? ` (${num(Math.round((ult.y - ini.kg) / dias * 30.4 * 10)/10)} kg/mes)` : ""); }
-  const kcal = o.kcal[bk];
-  const enviado = Object.keys(ch).length || n.peso ? (pend ? `<span class="state pend">pendiente de enviar</span>` : `<span class="state ok">✓ guardado</span>`) : "";
-  return `<div class="dayhead"><div class="f">${esc(t.nombre || "")}</div><div class="k">${esc(base.nombre || "")}</div><div class="nt">${esc(t.texto || "")}</div>
-      <div class="btnrow"><button class="why" data-nwhy="1">Por qué estos objetivos</button></div></div>
-    <div class="kv"><div><span>Proteína</span> <b>${o.proteina.min}-${o.proteina.max}</b> g</div><div><span>Calorías</span> <b>${kcal ? "~" + num(kcal) : "—"}</b></div><div><span>Peso</span> <b>${esc(o.peso.ritmo)}</b></div></div>
-    <div class="card"><div class="mm">Base del día</div>${base.items.map(i => `<div class="nit"><div class="nm">${esc(i.momento)}</div><div>${esc(i.que)}</div>${i.prot ? `<div class="np">${esc(i.prot)} g</div>` : ""}${i.nota ? `<div class="nn">${esc(i.nota)}</div>` : ""}</div>`).join("")}
-      ${bk.startsWith("academia") ? `<div class="nt" style="margin-top:6px">${esc(nutri.batido || "")}</div>` : ""}</div>
-    <div class="card"><div class="mm">Hoy</div><div class="nchk">${(nutri.checklist || []).map(c => `<button class="hecha ${ch[c.id] ? "on" : ""}" data-nchk="${c.id}">${ch[c.id] ? "✓ " : ""}${esc(c.texto)}</button>`).join("")}</div>${enviado ? `<div style="margin-top:6px">${enviado}</div>` : ""}</div>
-    <div class="card"><div class="mm">Peso</div>
-      <div class="npeso"><input id="nPeso" type="number" inputmode="decimal" step="0.1" placeholder="kg" value="${n.peso ?? ""}"><button data-npeso="1">Guardar peso de este día</button></div>
-      <div class="nt">${ult ? `Último: <b>${num(ult.y)} kg</b> el ${fCorta(ult.x)}${ritmo ? ` · ${ritmo}` : ""}. ` : ""}Pésate cuando puedas, en ayunas y por la mañana; con 1-2 pesajes al mes basta.</div>
-      ${ps.length > 1 ? lineChart(ps) : ""}</div>
-    ${bk.startsWith("academia") ? `<details class="card"><summary class="mm">Reglas del comedor</summary><ul>${(nutri.comedor || []).map(r => `<li>${esc(r)}</li>`).join("")}</ul></details>` : ""}`;
-}
-document.getElementById("entsw").addEventListener("click", ev => { const b = ev.target.closest("[data-esub]"); if (!b || b.dataset.esub === entSub) return; entSub = b.dataset.esub; LS.set("entSub", entSub); render(); window.scrollTo(0,0); });
 function semanaDe(p){ const b = meta.temporada && meta.temporada.bloque_actual; return b ? (b.semanas || []).find(w => w.n === p.semana) : null; }
 function cabecera(p){
   const w = semanaDe(p), b = meta.temporada && meta.temporada.bloque_actual;
@@ -783,11 +736,6 @@ mainEl.addEventListener("click", ev => {
     if (w.dataset.why === "bloque") abrirXp(`${b.inicio} → ${b.fin}`, b.nombre || "Bloque", b.explicacion);
     return;
   }
-  const nc = ev.target.closest("[data-nchk]");
-  if (nc){ const n = nutriReg(fecha); n.checks[nc.dataset.nchk] = !n.checks[nc.dataset.nchk]; n.updatedAt = new Date().toISOString(); guardar(); encola(fecha); vaciarCola(); render(); return; }
-  if (ev.target.closest("[data-npeso]")){ const v = parseFloat(String(document.getElementById("nPeso").value).replace(",", "."));
-    const n = nutriReg(fecha); n.peso = v > 40 && v < 150 ? Math.round(v*10)/10 : null; n.updatedAt = new Date().toISOString(); guardar(); encola(fecha); vaciarCola(); render(); return; }
-  if (ev.target.closest("[data-nwhy]")){ abrirXp("Nutrición", "Por qué estos objetivos", nutri.objetivos.explicacion); return; }
   const hb = ev.target.closest("[data-hecha]");
   if (hb){ const d = diaReg(fecha); d.hechas[hb.dataset.hecha] = !d.hechas[hb.dataset.hecha]; guardar(); encola(fecha); vaciarCola(); render(); return; }
   if (ev.target.closest("[data-notadia]")){ const d = diaReg(fecha); d.nota = document.getElementById("notaDia").value; guardar(); encola(fecha); vaciarCola(); render(); return; }
@@ -1282,6 +1230,7 @@ function pintaControl(){
       <label class="full">Dolor peroné (0 = nada)${esc10("diario", "dolor_peroneo", d.dolor_peroneo, 0)}</label>
       <label class="full">Dolor rodilla (0 = nada)${esc10("diario", "dolor_rodilla", d.dolor_rodilla, 0)}</label>
       <label class="full">RPE del día${esc10("diario", "rpe", d.rpe, 1)}</label>
+      <label>Peso (kg, opcional)<input type="number" inputmode="decimal" step="0.1" data-c="peso" value="${d.peso ?? ""}"></label>
       <label class="full">Notas<textarea data-c="notas">${esc(d.notas || "")}</textarea></label></div>
       <button class="pri" data-guarda="diario" style="margin-top:10px">Guardar control del día</button>${estCtrl("diario", ctrlFecha)}</div>
     <div class="card"><div class="mm" style="margin-bottom:8px">Semanal · semana hasta el ${fCorta(dom)}</div><div class="fgrid" data-g="semanal">
@@ -1406,7 +1355,7 @@ document.getElementById("cTest").onclick = async () => {
 window.addEventListener("online", vaciarCola);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 /* Versión de la app: si la publicada (sw.js) es más nueva que esta, se recarga sola (como mucho una vez cada 2 min) */
-const APP_V = "hyrox-app-v24";
+const APP_V = "hyrox-app-v25";
 async function comprobarVersion(){
   try{
     const t = await (await fetch("sw.js?t=" + Date.now(), {cache:"no-store"})).text(), v = (t.match(/hyrox-app-v\d+/) || [])[0];
